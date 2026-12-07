@@ -4,6 +4,8 @@ import numpy as np
 import pandas as pd
 from beartype import beartype
 from beartype.typing import Literal, Optional, Sequence, Tuple, Union
+
+from numpy.typing import ArrayLike
 from sklearn.ensemble import GradientBoostingClassifier, GradientBoostingRegressor
 
 from eis_toolkit.exceptions import InvalidParameterValueException
@@ -14,7 +16,7 @@ from eis_toolkit.prediction.machine_learning_general import _train_and_validate_
 def gradient_boosting_classifier_train(
     X: Union[np.ndarray, pd.DataFrame],
     y: Union[np.ndarray, pd.Series],
-    validation_method: Literal["split", "kfold_cv", "skfold_cv", "loo_cv", "none"] = "split",
+    validation_method: Literal["split", "kfold_cv", "skfold_cv", "loo_cv", "group_cv", "none"] = "split",
     metrics: Sequence[Literal["accuracy", "precision", "recall", "f1", "auc"]] = ["accuracy"],
     split_size: float = 0.2,
     cv_folds: int = 5,
@@ -25,6 +27,7 @@ def gradient_boosting_classifier_train(
     subsample: Number = 1.0,
     verbose: int = 0,
     random_state: Optional[int] = None,
+    groups: Optional[ArrayLike] = None,
     **kwargs,
 ) -> Tuple[GradientBoostingClassifier, dict]:
     """
@@ -65,6 +68,8 @@ def gradient_boosting_classifier_train(
         verbose: Specifies if modeling progress and performance should be printed. 0 doesn't print,
             1 prints once in a while depending on the number of tress, 2 or above will print for every tree.
         random_state: Seed for random number generation. Defaults to None.
+        groups: Group label for each sample, used only when validation_method is "group_cv".
+            Defaults to None.
         **kwargs: Additional parameters for Sklearn's GradientBoostingClassifier.
 
     Returns:
@@ -105,6 +110,7 @@ def gradient_boosting_classifier_train(
         split_size=split_size,
         cv_folds=cv_folds,
         random_state=random_state,
+        groups=groups,
     )
 
     return model, metrics
@@ -114,7 +120,7 @@ def gradient_boosting_classifier_train(
 def gradient_boosting_regressor_train(
     X: Union[np.ndarray, pd.DataFrame],
     y: Union[np.ndarray, pd.Series],
-    validation_method: Literal["split", "kfold_cv", "skfold_cv", "loo_cv", "none"] = "split",
+    validation_method: Literal["split", "kfold_cv", "skfold_cv", "loo_cv", "group_cv", "none"] = "split",
     metrics: Sequence[Literal["mse", "rmse", "mae", "r2"]] = ["mse"],
     split_size: float = 0.2,
     cv_folds: int = 5,
@@ -125,6 +131,7 @@ def gradient_boosting_regressor_train(
     subsample: Number = 1.0,
     verbose: int = 0,
     random_state: Optional[int] = None,
+    groups: Optional[ArrayLike] = None,
     **kwargs,
 ) -> Tuple[GradientBoostingRegressor, dict]:
     """
@@ -165,6 +172,8 @@ def gradient_boosting_regressor_train(
         verbose: Specifies if modeling progress and performance should be printed. 0 doesn't print,
             1 prints once in a while depending on the number of tress, 2 or above will print for every tree.
         random_state: Seed for random number generation. Defaults to None.
+        groups: Group label for each sample, used only when validation_method is "group_cv".
+            Defaults to None.
         **kwargs: Additional parameters for Sklearn's GradientBoostingRegressor.
 
     Returns:
@@ -205,6 +214,7 @@ def gradient_boosting_regressor_train(
         split_size=split_size,
         cv_folds=cv_folds,
         random_state=random_state,
+        groups=groups,
     )
 
     return model, metrics
