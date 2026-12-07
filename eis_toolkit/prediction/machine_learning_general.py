@@ -9,9 +9,11 @@ import pandas as pd
 import rasterio
 from beartype import beartype
 from beartype.typing import Any, List, Literal, Optional, Sequence, Tuple, Union
+
+from numpy.typing import ArrayLike
 from scipy import sparse
 from sklearn.base import BaseEstimator
-from sklearn.model_selection import KFold, LeaveOneOut, StratifiedKFold, train_test_split
+from sklearn.model_selection import GroupKFold, KFold, LeaveOneOut, StratifiedKFold, train_test_split
 from tensorflow import keras
 
 from eis_toolkit.evaluation.scoring import score_predictions
@@ -28,6 +30,7 @@ SPLIT = "split"
 KFOLD_CV = "kfold_cv"
 SKFOLD_CV = "skfold_cv"
 LOO_CV = "loo_cv"
+GROUP_CV = "group_cv"
 NO_VALIDATION = "none"
 
 
@@ -293,12 +296,13 @@ def _train_and_validate_sklearn_model(
     X: Union[np.ndarray, pd.DataFrame],
     y: Union[np.ndarray, pd.Series],
     model: BaseEstimator,
-    validation_method: Literal["split", "kfold_cv", "skfold_cv", "loo_cv", "none"],
+    validation_method: Literal["split", "kfold_cv", "skfold_cv", "loo_cv", "group_cv", "none"],
     metrics: Sequence[Literal["mse", "rmse", "mae", "r2", "accuracy", "precision", "recall", "f1"]],
     split_size: float = 0.2,
     cv_folds: int = 5,
     shuffle: bool = True,
     random_state: Optional[int] = None,
+    groups: Optional[ArrayLike] = None,
 ) -> Tuple[BaseEstimator, dict]:
     """
     Train and validate Sklearn model.
@@ -317,6 +321,9 @@ def _train_and_validate_sklearn_model(
         cv_folds: Number of folds used in cross-validation. Defaults to 5.
         shuffle: If data is shuffled before splitting. Defaults to True.
         random_state: Seed for random number generation. Defaults to None.
+        groups: Group label for each sample, used only when validation_method is "group_cv".
+            Samples sharing a label are kept in the same fold, which is what you want when
+            observations are spatially or otherwise clustered. Defaults to None.
 
     Returns:
         Trained Sklearn model and metric scores as a dictionary.
@@ -333,6 +340,15 @@ def _train_and_validate_sklearn_model(
         raise InvalidParameterValueException("Metrics must have at least one chosen metric to validate model.")
     if cv_folds < 2:
         raise InvalidParameterValueException("Number of cross-validation folds must be at least 2.")
+    if validation_method == GROUP_CV:
+        if groups is None:
+            raise InvalidParameterValueException(
+                "Validation method 'group_cv' requires groups to be given."
+            )
+        if len(groups) != x_size:
+            raise NonMatchingParameterLengthsException(
+                f"groups and X must have the same length {len(groups)} != {x_size}."
+            )
 
     # Validation approach 1: No validation
     if validation_method == NO_VALIDATION:
@@ -355,8 +371,8 @@ def _train_and_validate_sklearn_model(
             out_metrics[metric] = score
 
     # Validation approach 3: Cross-validation
-    elif validation_method in [KFOLD_CV, SKFOLD_CV, LOO_CV]:
-        cv = _get_cross_validator(validation_method, cv_folds, shuffle, random_state)
+    elif validation_method in [KFOLD_CV, SKFOLD_CV, LOO_CV, GROUP_CV]:
+        cv = _get_cross_validator(validation_method, cv_folds, shuffle, random_state, groups)
 
         # Initialize output metrics dictionary
         out_metrics = {}
@@ -365,7 +381,8 @@ def _train_and_validate_sklearn_model(
             out_metrics[metric][f"{metric}_all"] = []
 
         # Loop over cross-validation folds and save metric scores
-        for train_index, valid_index in cv.split(X, y):
+        split_iterator = cv.split(X, y, groups) if validation_method == GROUP_CV else cv.split(X, y)
+        for train_index, valid_index in split_iterator:
             model.fit(X[train_index], y[train_index])
             y_pred = model.predict(X[valid_index])
 
@@ -395,8 +412,12 @@ def _train_and_validate_sklearn_model(
 
 @beartype
 def _get_cross_validator(
-    cv: Literal["kfold_cv", "skfold_cv", "loo_cv"], folds: int, shuffle: bool, random_state: Optional[int]
-) -> Union[KFold, StratifiedKFold, LeaveOneOut]:
+    cv: Literal["kfold_cv", "skfold_cv", "loo_cv", "group_cv"],
+    folds: int,
+    shuffle: bool,
+    random_state: Optional[int],
+    groups: Optional[ArrayLike] = None,
+) -> Union[KFold, StratifiedKFold, LeaveOneOut, GroupKFold]:
     """
     Create a Sklearn cross-validator.
 
@@ -405,6 +426,7 @@ def _get_cross_validator(
         folds: Number of folds to use (for Kfold and StratifiedKFold).
         shuffle: If data is shuffled before splitting.
         random_state: Seed for random number generation.
+        groups: Group labels, required for "group_cv".
 
     Returns:
         Sklearn cross-validator instance.
@@ -416,6 +438,10 @@ def _get_cross_validator(
         cross_validator = KFold(n_splits=folds, shuffle=shuffle, random_state=random_state)
     elif cv == SKFOLD_CV:
         cross_validator = StratifiedKFold(n_splits=folds, shuffle=shuffle, random_state=random_state)
+    elif cv == GROUP_CV:
+        if groups is None:
+            raise InvalidParameterValueException("CV method 'group_cv' requires groups.")
+        cross_validator = GroupKFold(n_splits=folds)
     elif cv == LOO_CV:
         cross_validator = LeaveOneOut()
     else:

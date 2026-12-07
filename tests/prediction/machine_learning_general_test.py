@@ -74,6 +74,62 @@ def test_train_and_evaluate_with_skfold_cv():
     np.testing.assert_equal(len(out_metrics), 4)
 
 
+def test_train_and_evaluate_with_group_cv():
+    """Test that group_cv keeps groups intact and returns metrics."""
+    # 30 groups of 5 samples; folds must not split a group
+    groups = np.repeat(np.arange(30), 5)
+
+    model, out_metrics = _train_and_validate_sklearn_model(
+        X_IRIS,
+        Y_IRIS,
+        model=RandomForestClassifier(random_state=42),
+        validation_method="group_cv",
+        metrics=CLF_METRICS,
+        cv_folds=5,
+        groups=groups,
+        random_state=42,
+    )
+
+    assert isinstance(model, RandomForestClassifier)
+    assert "accuracy_mean" in out_metrics
+    assert len(out_metrics["accuracy_all"]) == 5
+
+
+def test_group_cv_groups_are_not_split_across_folds():
+    """Test that no group appears in both the training and validation part of a fold."""
+    from sklearn.model_selection import GroupKFold
+
+    groups = np.repeat(np.arange(30), 5)
+    for train_index, valid_index in GroupKFold(n_splits=5).split(X_IRIS, Y_IRIS, groups):
+        assert not set(groups[train_index]) & set(groups[valid_index])
+
+
+def test_group_cv_without_groups():
+    """Test that group_cv without groups raises the expected exception."""
+    with pytest.raises(InvalidParameterValueException):
+        _train_and_validate_sklearn_model(
+            X_IRIS,
+            Y_IRIS,
+            model=RandomForestClassifier(),
+            validation_method="group_cv",
+            metrics=CLF_METRICS,
+            groups=None,
+        )
+
+
+def test_group_cv_with_mismatching_groups():
+    """Test that group_cv with a groups array of the wrong length raises the expected exception."""
+    with pytest.raises(NonMatchingParameterLengthsException):
+        _train_and_validate_sklearn_model(
+            X_IRIS,
+            Y_IRIS,
+            model=RandomForestClassifier(),
+            validation_method="group_cv",
+            metrics=CLF_METRICS,
+            groups=np.arange(len(Y_IRIS) - 5),
+        )
+
+
 def test_binary_classification():
     """Test that training with binary data works as expected."""
     X_binary = np.array(

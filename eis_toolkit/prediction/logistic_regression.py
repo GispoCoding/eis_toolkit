@@ -2,6 +2,8 @@ import numpy as np
 import pandas as pd
 from beartype import beartype
 from beartype.typing import Literal, Optional, Sequence, Tuple, Union
+
+from numpy.typing import ArrayLike
 from sklearn.linear_model import LogisticRegression
 
 from eis_toolkit.exceptions import InvalidParameterValueException
@@ -12,7 +14,7 @@ from eis_toolkit.prediction.machine_learning_general import _train_and_validate_
 def logistic_regression_train(
     X: Union[np.ndarray, pd.DataFrame],
     y: Union[np.ndarray, pd.Series],
-    validation_method: Literal["split", "kfold_cv", "skfold_cv", "loo_cv", "none"] = "split",
+    validation_method: Literal["split", "kfold_cv", "skfold_cv", "loo_cv", "group_cv", "none"] = "split",
     metrics: Sequence[Literal["accuracy", "precision", "recall", "f1", "auc"]] = ["accuracy"],
     split_size: float = 0.2,
     cv_folds: int = 5,
@@ -21,6 +23,7 @@ def logistic_regression_train(
     solver: Literal["lbfgs", "liblinear", "newton-cg", "newton-cholesky", "sag", "saga"] = "lbfgs",
     verbose: int = 0,
     random_state: Optional[int] = None,
+    groups: Optional[ArrayLike] = None,
     **kwargs
 ) -> Tuple[LogisticRegression, dict]:
     """
@@ -61,6 +64,8 @@ def logistic_regression_train(
         verbose: Specifies if modeling progress and performance should be printed. 0 doesn't print,
             values 1 or above will produce prints.
         random_state: Seed for random number generation. Defaults to None.
+        groups: Group label for each sample, used only when validation_method is "group_cv".
+            Defaults to None.
         **kwargs: Additional parameters for Sklearn's LogisticRegression.
 
     Returns:
@@ -88,6 +93,7 @@ def logistic_regression_train(
         split_size=split_size,
         cv_folds=cv_folds,
         random_state=random_state,
+        groups=groups,
     )
 
     return model, metrics
